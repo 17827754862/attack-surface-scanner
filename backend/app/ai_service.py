@@ -74,7 +74,11 @@ def _cache_key(groups: list[dict[str, Any]], memory: dict[str, Any], model: str)
         for item in groups[:100]
     ]
     encoded = json.dumps(
-        {"groups": compact, "memory": memory, "model": model},
+        {
+            "groups": compact,
+            "memory": memory.get("context_digest") or memory,
+            "model": model,
+        },
         sort_keys=True,
         ensure_ascii=False,
     )
@@ -113,14 +117,14 @@ def _prompt(groups: list[dict[str, Any]], memory: dict[str, Any]) -> str:
         '"false_positive_checks_zh":["..."],"false_positive_checks_en":["..."],'
         '"remediation_zh":["..."],"remediation_en":["..."],'
         '"retest_steps_zh":["..."],"retest_steps_en":["..."],"ai_confidence":80}]}\n'
-        f"历史记忆：{json.dumps(redact(memory), ensure_ascii=False)}\n"
+        f"历史经验：{json.dumps(redact(memory.get('context_digest') or memory), ensure_ascii=False)}\n"
         f"候选组：{json.dumps(compact, ensure_ascii=False)}"
     )
 
 
 def choose_next_scan_node(
     *,
-    candidates: list[str],
+    candidates: list[dict[str, Any]],
     context: dict[str, Any],
     config: AIRuntimeConfig,
 ) -> dict[str, Any]:
@@ -132,15 +136,21 @@ def choose_next_scan_node(
     ):
         raise ValueError("AI routing is not configured")
 
+    candidate_names = [
+        str(item.get("node"))
+        for item in candidates
+        if isinstance(item, dict) and item.get("node")
+    ]
     prompt = (
         "你是授权攻击面扫描器中的动态编排器。你只能从候选节点中选择下一个，"
         "不能生成命令、不能增加目标、不能绕过授权范围，也不能调用候选列表之外的工具。"
         "请根据已经完成的扫描结果决定哪一个工具最能补充当前证据。"
         "如果现有证据已经足够或继续扫描收益很低，可以返回 finish。"
+        "优先依据工具用途、成本、风险和历史经验，而不是固定顺序。"
         "只返回 JSON，不要 Markdown："
         '{"next_node":"候选节点或finish","reason":"不超过200字的中文理由",'
         '"confidence":0到100的整数}\n'
-        f"候选节点：{json.dumps(candidates, ensure_ascii=False)}\n"
+        f"候选工具：{json.dumps(candidates, ensure_ascii=False)}\n"
         f"当前状态：{json.dumps(redact(context), ensure_ascii=False)}"
     )
     response = httpx.post(
@@ -159,12 +169,134 @@ def choose_next_scan_node(
         str(response.json()["choices"][0]["message"]["content"])
     )
     next_node = str(payload.get("next_node") or "").strip()
-    if next_node not in {*candidates, "finish"}:
+    if next_node not in {*candidate_names, "finish"}:
         raise ValueError(f"AI selected an invalid next node: {next_node!r}")
     return {
         "next_node": next_node,
         "reason": redact_text(str(payload.get("reason") or ""))[:500],
         "confidence": max(0, min(100, int(payload.get("confidence") or 0))),
+        "usage": response.json().get("usage") or {},
+    }
+
+
+def plan_scan_nodes(
+    *,
+    candidates: list[dict[str, Any]],
+    context: dict[str, Any],
+    config: AIRuntimeConfig,
+) -> dict[str, Any]:
+    if not candidates or not config.enabled or not config.base_url or not config.model:
+        raise ValueError("AI planning is not configured")
+    candidate_names = [
+        str(item.get("node"))
+        for item in candidates
+        if isinstance(item, dict) and item.get("node")
+    ]
+    prompt = (
+        "你是授权攻击面扫描器中的计划编排器。请一次性给出后续扫描顺序。"
+        "只能使用候选节点，不得重复，不得增加候选外工具，不得生成命令或改变目标范围。"
+        "计划应优先覆盖高信息增益、低风险的工具，并结合历史经验避免重复无效路径。"
+        "只返回 JSON，不要 Markdown："
+        '{"plan":["节点1","节点2"],"reason":"不超过300字的中文理由",'
+        '"confidence":0到100的整数}\n'
+        f"候选工具：{json.dumps(candidates, ensure_ascii=False)}\n"
+        f"当前状态：{json.dumps(redact(context), ensure_ascii=False)}"
+    )
+    response = httpx.post(
+        _endpoint(config),
+        headers=_headers(config),
+        json={
+            "model": config.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0,
+            "max_tokens": 900,
+        },
+        timeout=None,
+    )
+    response.raise_for_status()
+    payload = _parse_json_content(
+        str(response.json()["choices"][0]["message"]["content"])
+    )
+    plan: list[str] = []
+    for item in payload.get("plan") or []:
+        node = str(item or "").strip()
+        if node in candidate_names and node not in plan:
+            plan.append(node)
+    if not plan:
+        raise ValueError("AI returned an empty or invalid plan")
+    return {
+        "plan": plan,
+        "reason": redact_text(str(payload.get("reason") or ""))[:800],
+        "confidence": max(0, min(100, int(payload.get("confidence") or 0))),
+        "usage": response.json().get("usage") or {},
+    }
+
+
+def review_risk_analysis(
+    *,
+    groups: list[dict[str, Any]],
+    summary: dict[str, Any],
+    memory: dict[str, Any],
+    config: AIRuntimeConfig,
+) -> dict[str, Any]:
+    if not config.enabled or not config.base_url or not config.model:
+        raise ValueError("review agent is not configured")
+    compact_groups = [
+        {
+            "key": item.get("key"),
+            "type": item.get("vuln_type"),
+            "severity": item.get("severity"),
+            "confidence": item.get("confidence"),
+            "sources": item.get("sources"),
+            "instance_count": item.get("instance_count"),
+            "analysis_source": item.get("analysis_source"),
+            "description_zh": item.get("description_zh"),
+            "remediation_zh": (item.get("remediation_zh") or [])[:4],
+        }
+        for item in groups[:80]
+    ]
+    prompt = (
+        "你是独立的防守侧审核 Agent。主分析 Agent 已生成风险组和总结，"
+        "你只审核证据是否支持结论、是否存在过度推断、是否遗漏明显风险。"
+        "不得删除原始 Finding，不得虚构漏洞，不得生成利用步骤或命令。"
+        "只返回 JSON，不要 Markdown："
+        '{"verdict":"pass|needs_review|revise","summary_zh":"审核结论",'
+        '"summary_en":"review summary","flags":["具体问题"],'
+        '"confidence":0到100的整数}\n'
+        f"风险组：{json.dumps(compact_groups, ensure_ascii=False)}\n"
+        f"主分析总结：{json.dumps(redact(summary), ensure_ascii=False)}\n"
+        f"历史经验：{json.dumps(redact(memory.get('context_digest') or memory), ensure_ascii=False)}"
+    )
+    response = httpx.post(
+        _endpoint(config),
+        headers=_headers(config),
+        json={
+            "model": config.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0,
+            "max_tokens": 900,
+        },
+        timeout=None,
+    )
+    response.raise_for_status()
+    payload = _parse_json_content(
+        str(response.json()["choices"][0]["message"]["content"])
+    )
+    verdict = str(payload.get("verdict") or "needs_review").strip()
+    if verdict not in {"pass", "needs_review", "revise"}:
+        verdict = "needs_review"
+    flags = [
+        redact_text(str(item).strip())[:500]
+        for item in payload.get("flags") or []
+        if str(item).strip()
+    ][:8]
+    return {
+        "verdict": verdict,
+        "summary_zh": redact_text(str(payload.get("summary_zh") or ""))[:2000],
+        "summary_en": redact_text(str(payload.get("summary_en") or ""))[:2000],
+        "flags": flags,
+        "confidence": max(0, min(100, int(payload.get("confidence") or 0))),
+        "usage": response.json().get("usage") or {},
     }
 
 

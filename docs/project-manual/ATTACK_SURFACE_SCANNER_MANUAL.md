@@ -37,7 +37,7 @@ Attack Surface Scanner 是一个本地优先、面向明确授权资产的多引
 本项目解决以下问题。
 
 1. 工具碎片化。把多个扫描器封装为统一适配器，并将结果归一化为同一种 Finding。
-2. 流程不可见。通过 LangGraph 状态机记录 19 个节点，通过 SSE 和任务详情页展示执行轨迹。
+2. 流程不可见。通过 LangGraph 状态机记录 20 个节点，通过 SSE 和任务详情页展示执行轨迹。
 3. 风险排序粗糙。使用严重度、置信度、来源印证和暴露信息组织风险组，不只看单个工具的原始等级。
 4. 结果不可复核。把证据规范化保存为 JSON，并计算 SHA-256，下载时重新校验。
 5. 长任务不可控。引入总预算和阶段预算，支持取消、部分完成和断点恢复。
@@ -53,7 +53,7 @@ Attack Surface Scanner 是一个本地优先、面向明确授权资产的多引
 | 完整闭环 | 从授权目标输入到报告生成形成闭环 |
 | 多引擎协同 | 不同工具分别覆盖网络层、Web 层、模板层、API 层和主机层 |
 | 防御侧安全 | 不包含漏洞利用、口令爆破、持久化和横向移动 |
-| 可观察 | 19 个节点、SSE 事件流、状态卡片和执行轨迹 |
+| 可观察 | 20 个节点、SSE 事件流、状态卡片和执行轨迹 |
 | 可恢复 | LangGraph checkpoint、PostgreSQL 持久化和任务恢复 |
 | 可评估 | Ground Truth、Recall、Precision、F1 和消融实验 |
 | 可离线 | 本地 Docker 部署，基础扫描和报告不依赖在线模型 |
@@ -514,7 +514,7 @@ Finding 的 evidence 使用规范 JSON 计算 SHA-256。证据文件下载前重
 | current_node | 后写覆盖 |
 | status | 按状态优先级合并 |
 
-### 10.2 19 个节点
+### 10.2 20 个节点
 
 | 序号 | 节点 | 主要职责 | 工具 |
 |---:|---|---|---|
@@ -536,7 +536,8 @@ Finding 的 evidence 使用规范 JSON 计算 SHA-256。证据文件下载前重
 | 16 | host_vuln_scan | 主机漏洞扫描 | OpenVAS/GVM |
 | 17 | merge_and_score | 归一化、去重、评分 | dedup |
 | 18 | llm_summarize | AI 风险解读 | 可选 LLM |
-| 19 | report | 报告和工作流 | Jinja2 + Mermaid |
+| 19 | reviewer | 多 Agent 独立审核 | Review Agent |
+| 20 | report | 报告和工作流 | Jinja2 + Mermaid |
 
 ### 10.3 路由逻辑
 
@@ -592,7 +593,7 @@ Worker 通过 Redis 发布 `task:{task_id}:events`。Backend 订阅该频道并�
 
 前端会合并数据库中的 node_status 和 SSE 中的 live status。实时事件过期或断线时，任务轮询仍然能恢复最终状态。
 
-## 第十一章 19 个节点逐项说明
+## 第十一章 20 个节点逐项说明
 
 ### 11.1 auth_gate
 
@@ -666,7 +667,11 @@ mode=full 且 OpenVAS available 时创建 GVM 目标、任务，轮询状态，�
 
 可选。AI 读取脱敏后的前序扫描摘要和证据样本，在系统给出的候选节点中选择下一个扫描器；失败时节点 skipped，确定性扫描和报告继续。AI 不能生成命令、增加目标、调用候选外工具，也不能删除、修改或伪造原始 Finding。
 
-### 11.19 report
+### 11.19 reviewer
+
+仅在 `routing_strategy=multi_agent` 时运行。审核 Agent 读取主分析生成的风险组和总结，检查证据是否支持结论、是否存在过度推断或遗漏，并输出 `pass`、`needs_review` 或 `revise`。审核结果独立写入 `review_result`，不会删除原始 Finding。
+
+### 11.20 report
 
 生成 HTML、JSON、Mermaid 源和深色 PNG 工作流。报告包含摘要、风险组、Finding、证据、修复建议、覆盖范围、历史和 AI 内容。
 
@@ -946,7 +951,7 @@ HTML 报告包含：
 
 ### 17.4 任务详情页
 
-任务详情不再预先排列全部 19 个节点，而是按照真实执行顺序显示已经进入数据流的工具。每个工具卡片显示状态、数据摘要和 AI/固定规则选择理由；未进入候选或条件不满足的工具只显示数量，不占据主流程。运行中任务每 2 秒轮询，并同时接收 SSE。失败或取消后可以恢复。
+任务详情不再预先排列全部 20 个节点，而是按照真实执行顺序显示已经进入数据流的工具。每个工具卡片显示状态、数据摘要和 AI/固定规则选择理由；未进入候选或条件不满足的工具只显示数量，不占据主流程。运行中任务每 2 秒轮询，并同时接收 SSE。失败或取消后可以恢复。
 
 ### 17.5 风险组与 Finding
 
@@ -1197,7 +1202,7 @@ docker compose exec -T worker python /app/scripts/regenerate_workflows.py --task
 当前完整测试结果：
 
 ```text
-66 passed, 2 warnings
+91 passed, 2 warnings
 ```
 
 告警来自 Starlette TestClient 的 anyio 弃用提示和 LangGraph 上游弃用提示，不影响结果。
@@ -1631,7 +1636,7 @@ docker compose exec -T worker python /app/scripts/regenerate_workflows.py --task
 3. `backend/app/graph/nodes.py`
 4. `backend/app/budget.py`
 
-这一组文件回答：状态如何合并、19 个节点如何连接、预算如何生效、节点如何跳过和恢复。
+这一组文件回答：状态如何合并、20 个节点如何连接、预算如何生效、节点如何跳过和恢复。
 
 ### 29.4 再看扫描器
 
@@ -1671,7 +1676,7 @@ docker compose exec -T worker python /app/scripts/regenerate_workflows.py --task
 4. 展示风险声明和授权确认。
 5. 选择 full_agent、standard、safe。
 6. 启动任务。
-7. 在任务详情中讲解 19 个节点。
+7. 在任务详情中讲解 20 个节点。
 8. 展示 SSE 状态变化。
 9. 解释 skipped 和 failed 的区别。
 10. 展示风险组聚合。
@@ -1755,7 +1760,7 @@ docker compose exec -T worker python /app/scripts/regenerate_workflows.py --task
 
 ### 31.4 质量
 
-- 66 个自动化测试通过。
+- 85 个自动化测试通过。
 - 前端生产构建通过。
 - Docker 默认和 full config 通过。
 - 报告和工作流视觉检查通过。
@@ -2414,7 +2419,7 @@ async def task_events(task_id: str, request: Request):
 
 ### 38.3 Task 状态字段的关系
 
-主状态 `Task.status` 是用户看到的总体状态；`node_status` 是 19 个节点的细粒度状态；`resume_state` 保存最后的状态快照；`report_json.execution_trace` 保存轨迹。
+主状态 `Task.status` 是用户看到的总体状态；`node_status` 是 20 个节点的细粒度状态；`resume_state` 保存最后的状态快照；`report_json.execution_trace` 保存轨迹。
 
 ```text
 Task.status
@@ -2435,7 +2440,7 @@ Task.node_status
   report: done
 ```
 
-数据库仍保留 19 个节点的细粒度状态，但任务页主数据流只显示实际执行过的工具。主状态回答“这次任务整体是否完成”，节点状态回答“每个工具为什么执行或跳过”，未进入候选的节点只汇总数量。
+数据库仍保留 20 个节点的细粒度状态，但任务页主数据流只显示实际执行过的工具。主状态回答“这次任务整体是否完成”，节点状态回答“每个工具为什么执行或跳过”，未进入候选的节点只汇总数量。
 
 ### 38.4 资产快照键
 
@@ -2721,7 +2726,7 @@ local_db.commit()
 
 Redis 是实时层，PostgreSQL 是最终事实层。这样即使 SSE 断线，浏览器重新查询任务仍能得到完整状态。
 
-## 第四十一章 19 个节点的逐项设计、输入输出与调用方式
+## 第四十一章 20 个节点的逐项设计、输入输出与调用方式
 
 ### 41.1 auth_gate：授权门禁
 
@@ -4291,7 +4296,7 @@ HTML 使用 Jinja2 的 `autoescape=True`，工具输出和 URL 不会被当作�
 
 后端先生成 Mermaid：
 
-1. 只绘制实际进入执行链的节点，不再固定画出全部 19 个节点。
+1. 只绘制实际进入执行链的节点，不再固定画出全部 20 个节点。
 2. 按 execution trace 的真实顺序连接为单向数据流。
 3. 每节点显示中英文名称、工具和摘要。
 4. 状态类名映射颜色。
@@ -4649,7 +4654,7 @@ Finding 展示：
 当前自动化测试结果：
 
 ```text
-66 passed, 2 warnings
+91 passed, 2 warnings
 ```
 
 两个 warning 来自第三方库弃用提示，不影响测试结果。它们是残余风险，升级上游依赖时需要重新评估。
@@ -4695,7 +4700,7 @@ Finding 展示：
 
 当前项目已有以下证据：
 
-1. 66 个自动化测试通过。
+1. 85 个自动化测试通过。
 2. Docker 默认配置和 full 配置能够解析。
 3. DVWA、Mock 和 OpenVAS 曾完成实际任务。
 4. 任务能够生成 Finding、风险组、证据文件、HTML/JSON 报告和 PNG 工作流。
@@ -5207,7 +5212,7 @@ validation-evidence/
 ### 54.3 基础启动
 
 ```powershell
-cd D:\桌面\传智杯\attack-surface-scanner
+cd attack-surface-scanner
 .\start.bat
 ```
 
@@ -5376,7 +5381,7 @@ POST /api/tasks
 
 ### 55.3 第三遍：节点与适配器
 
-1. `graph/nodes.py`：19 个节点的业务条件。
+1. `graph/nodes.py`：20 个节点的业务条件。
 2. `graph/state.py`：状态和 reducer。
 3. `budget.py`：总预算和阶段预算。
 4. `adapters/base.py`：子进程、取消和 Finding 过滤。
@@ -5473,7 +5478,7 @@ POST /api/tasks
 - [ ] DVWA 使用 `local-dvwa` 可以执行认证扫描。
 - [ ] Mock 触发 OpenAPI 分支。
 - [ ] 6443 触发 K8s 路由，无 KUBECONFIG 时 skipped。
-- [ ] 19 个节点状态都在 trace/数据库中有记录，任务页只展开实际执行工具。
+- [ ] 20 个节点状态都在 trace/数据库中有记录，任务页只展开实际执行工具。
 - [ ] 取消任务后子进程停止，状态为 cancelled。
 - [ ] failed/cancelled 任务可以恢复。
 - [ ] 风险组可以展开。

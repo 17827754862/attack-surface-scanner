@@ -221,7 +221,7 @@ bytes（约 5.88 GiB），9 个镜像；SHA-256 已逐项校验通过。
 ## 启动与演示
 
 ```powershell
-cd D:\桌面\传智杯\attack-surface-scanner
+cd attack-surface-scanner
 .\start.bat
 ```
 

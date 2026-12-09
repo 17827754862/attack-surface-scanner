@@ -68,7 +68,7 @@
 - `node_status` 使用字典合并 reducer。
 - `current_node` 使用最后写入 reducer。
 
-### 5.2 十六个节点
+### 5.2 二十个节点
 
 1. `auth_gate`：授权门禁。
 2. `recon`：subfinder。
@@ -76,16 +76,20 @@
 4. `takeover_check`：subjack。
 5. `http_probe`：httpx 与 OpenAPI 路径发现。
 6. `port_scan`：nmap `-sT -sV -sC`。
-7. `router`：确定性条件路由。
-8. `web_scan`：ZAP。
-9. `nuclei_scan`：Nuclei。
-10. `js_secret_scan`：Gitleaks。
-11. `api_fuzz`：Schemathesis。
-12. `k8s_audit`：Kubescape。
-13. `server_baseline`：Nikto 与 Wapiti。
-14. `host_vuln_scan`：OpenVAS/GVM。
-15. `merge_and_score`：去重、交叉印证和评分。
-16. `report`：HTML、JSON、Mermaid、PNG。
+7. `credential_session_analysis`：认证和会话安全分析。
+8. `router`：固定、混合 ReAct 或计划式条件路由。
+9. `web_scan`：ZAP。
+10. `nuclei_scan`：Nuclei。
+11. `js_secret_scan`：Gitleaks。
+12. `api_fuzz`：Schemathesis。
+13. `k8s_audit`：Kubescape。
+14. `server_baseline`：Nikto 与 Wapiti。
+15. `active_validation`：低影响主动验证。
+16. `host_vuln_scan`：OpenVAS/GVM。
+17. `merge_and_score`：去重、交叉印证和评分。
+18. `llm_summarize`：可选 AI 风险解读。
+19. `reviewer`：`multi_agent` 策略下的独立审核 Agent。
+20. `report`：HTML、JSON、Mermaid、PNG。
 
 `http_probe`、`port_scan`、`takeover_check` 从 `dns_resolve` 并行执行。
 
@@ -114,6 +118,8 @@ def run(self, target_or_input, options: dict) -> list[Finding]: ...
 5. 对缺失工具返回空结果并由节点标记 `skipped`。
 
 Worker 启动时生成 `/output/capabilities.json`，API 通过 `GET /api/capabilities` 返回工具能力。
+`backend/app/tool_registry.py` 额外提供工具用途、成本、风险和依赖输入，供 AI 路由器和计划器使用。
+`backend/app/memory.py` 保存资产快照，并从任务历史中压缩工具成功/失败与风险变化经验。
 
 ## 7. API
 
@@ -129,6 +135,7 @@ Worker 启动时生成 `/output/capabilities.json`，API 通过 `GET /api/capabi
 | GET | `/api/tasks/{id}/workflow.png` | PNG，渲染失败时 404 |
 | GET | `/api/tasks/{id}/graph.mmd` | Mermaid 源 |
 | GET | `/api/capabilities` | 工具能力 |
+| POST | `/api/assistant/chat` | 登录后的只读 AI 助手 |
 | GET | `/health` | 无鉴权健康检查 |
 
 除 `/health` 和 `/api/auth/login` 外，所有 API 都要求 JWT。

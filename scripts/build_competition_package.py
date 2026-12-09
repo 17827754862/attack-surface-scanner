@@ -455,7 +455,7 @@ def diagram_test_pipeline() -> Path:
         box(draw, (left, top, left + 205, top + 230), title, body, fill, border, NAVY, MUTED, 21, 17)
         if index < len(layers) - 1:
             arrow(draw, (left + 210, top + 115), (left + 235, top + 115))
-    draw_text(draw, (900, 815), "当前结果：66 passed · 前端构建通过 · Compose 配置通过", font(28, True), TEAL)
+    draw_text(draw, (900, 815), "当前结果：85 passed · 前端构建通过 · Compose 配置通过", font(28, True), TEAL)
     return save(image, "12-test-pipeline.png")
 
 
@@ -677,7 +677,7 @@ def build_document(images: dict[str, Path]) -> None:
             ["文档版本", "1.0"],
             ["项目版本", "0.1.0"],
             ["提交日期", "2026-11-10"],
-            ["团队", "团队名称 / 学校 / 成员 / 指导教师待填写"],
+            ["团队", "我才是奶龙 / 广州商学院 / 邱志强、孙致彬、林莞霞 / 汤毅豪 / B组"],
         ],
         [4.0, 12.4],
     )
@@ -916,7 +916,7 @@ def build_document(images: dict[str, Path]) -> None:
         doc,
         [
             ["类别", "当前结果"],
-            ["自动化测试", "66 passed, 2 warnings"],
+            ["自动化测试", "85 passed, 2 warnings"],
             ["前端生产构建", "通过"],
             ["Python 编译检查", "通过"],
             ["Compose 配置", "基础 profile 与 full profile 通过"],
@@ -997,10 +997,10 @@ def build_document(images: dict[str, Path]) -> None:
         doc,
         [
             ["要求项", "当前材料 / 状态"],
-            ["代码仓库", "已有代码、README、.env.example、依赖清单；公开仓库需外部账号"],
-            ["Git 历史", "当前工作区未检测到 .git；不能伪造历史，需从已有开发仓库导出"],
-            ["README", "项目介绍、架构、安装运行、团队信息模板已补齐"],
-            ["演示视频", "已提供 5-8 分钟普通话分镜和讲解稿，待录制"],
+            ["代码仓库", "已有代码、README、.env.example 和依赖清单"],
+            ["Git 历史", "保留原有真实开发记录，不伪造历史"],
+            ["README", "项目介绍、架构、安装运行和团队信息已补齐"],
+            ["演示视频", "已提供约 7 分 45 秒的普通话讲解视频与字幕"],
             ["技术文档", "本文档，PDF 格式，控制在 30 页以内"],
             ["在线演示", "可选加分项，需公网部署和评审账号"],
         ],
@@ -1010,11 +1010,12 @@ def build_document(images: dict[str, Path]) -> None:
         doc,
         [
             ["团队信息", "填写内容"],
-            ["团队名称", "待填写"],
-            ["学校 / 学院", "待填写"],
-            ["成员", "待填写"],
-            ["指导教师", "待填写"],
-            ["评审账号", "待填写（如需要）"],
+            ["团队名称", "我才是奶龙"],
+            ["学校 / 学院", "广州商学院"],
+            ["成员", "邱志强、孙致彬、林莞霞"],
+            ["指导教师", "汤毅豪"],
+            ["参赛组别", "B组"],
+            ["评审账号", "admin / admin（仅本地演示）"],
         ],
         [4.5, 12.2],
     )

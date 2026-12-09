@@ -38,6 +38,12 @@ class TaskCreate(BaseModel):
         "zap_wapiti_nuclei",
         "validation_only",
     ] = "full_agent"
+    routing_strategy: Literal[
+        "hybrid_react",
+        "plan_execute",
+        "fixed",
+        "multi_agent",
+    ] = "hybrid_react"
     custom_auth: CustomAuthCreate | None = None
 
     @model_validator(mode="after")
@@ -54,6 +60,7 @@ class TaskResponse(BaseModel):
     status: str
     mode: str
     tool_profile: str = "full_agent"
+    routing_strategy: str = "hybrid_react"
     node_status: dict[str, str] = Field(default_factory=dict)
     errors: list[str] = Field(default_factory=list)
     blocked_targets: list[str] = Field(default_factory=list)
@@ -61,12 +68,15 @@ class TaskResponse(BaseModel):
     validation_level: str = "safe"
     oast_enabled: bool = False
     llm_summary: str | None = None
+    review_result: dict[str, Any] = Field(default_factory=dict)
     risk_groups: list[dict[str, Any]] = Field(default_factory=list)
     memory_context: dict[str, Any] = Field(default_factory=dict)
     findings_count: int = 0
     routing_mode: str = "auto"
     routing_reason: str = ""
     routing_confidence: int = 0
+    routing_plan: list[str] = Field(default_factory=list)
+    routing_plan_reason: str = ""
     next_scan_node: str = ""
     completed_scan_nodes: list[str] = Field(default_factory=list)
     scan_decisions: list[dict[str, Any]] = Field(default_factory=list)

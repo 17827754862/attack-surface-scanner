@@ -21,6 +21,7 @@ const CONTROL_NODES = new Set([
   "router",
   "merge_and_score",
   "llm_summarize",
+  "reviewer",
   "report",
 ]);
 function iconFor(node, status) {

@@ -84,6 +84,7 @@ def _initial_state(
         "max_rps": task.max_rps,
         "mode": task.mode,
         "tool_profile": task.tool_profile,
+        "routing_strategy": task.routing_strategy or "hybrid_react",
         "validation_level": task.validation_level,
         "oast_enabled": bool(task.oast_enabled),
         "status": "running",
@@ -107,10 +108,13 @@ def _initial_state(
         "completed_scan_nodes": [],
         "scan_decisions": [],
         "routing_mode": "auto",
+        "routing_plan": [],
+        "routing_plan_reason": "",
         "routing_reason": "",
         "routing_confidence": 0,
         "routing_error": "",
         "llm_summary": {},
+        "review_result": {},
         "risk_groups": [],
         "memory_context": memory_context,
         "auth_metrics": {},
@@ -244,6 +248,7 @@ def _persist_result(
         task.workflow_png = report.get("png")
         task.workflow_mmd = report.get("mermaid")
         task.llm_summary = (result.get("llm_summary") or {}).get("text")
+        task.review_result = result.get("review_result") or {}
         report_json_path = report.get("json")
         if report_json_path and Path(report_json_path).exists():
             task.report_json = json.loads(
@@ -320,6 +325,10 @@ def _execute(task_id: str, resume: bool = False) -> dict[str, Any]:
                 else:
                     start_at = _resume_node(resumed)
                 resumed["status"] = "running"
+                resumed.setdefault(
+                    "routing_strategy",
+                    task_snapshot.routing_strategy or "hybrid_react",
+                )
                 resumed["cancelled"] = False
                 resumed["resuming"] = True
                 resumed.pop("resume_from", None)

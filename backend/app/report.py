@@ -80,10 +80,14 @@ HTML_TEMPLATE = """<!doctype html>
   <h2>动态扫描编排 / Adaptive Routing</h2>
   <p class="muted">
     Mode: {{ routing_context.mode or "auto" }} ·
+    Strategy: {{ routing_context.strategy or "hybrid_react" }} ·
     Confidence: {{ routing_context.confidence or 0 }} ·
     Completed tools: {{ (routing_context.completed_scan_nodes or [])|join(", ") or "-" }}
   </p>
   {% if routing_context.reason %}<p>{{ routing_context.reason }}</p>{% endif %}
+  {% if routing_context.plan %}
+  <p class="muted">Plan: {{ routing_context.plan|join(" → ") }}</p>
+  {% endif %}
   {% if routing_context.decisions %}
   <table><thead><tr><th>Step</th><th>Tool</th><th>Source</th><th>Reason</th><th>Confidence</th></tr></thead><tbody>
   {% for item in routing_context.decisions %}
@@ -108,10 +112,25 @@ HTML_TEMPLATE = """<!doctype html>
   </p>
   {% if memory_context.new_risk_types %}<p>新增 / New: {{ memory_context.new_risk_types|join(", ") }}</p>{% endif %}
   {% if memory_context.resolved_risk_types %}<p>已消失 / Resolved: {{ memory_context.resolved_risk_types|join(", ") }}</p>{% endif %}
+  {% if memory_context.lessons %}
+  <h3>经验沉淀 / Learned Lessons</h3>
+  <ul>{% for lesson in memory_context.lessons %}<li>{{ lesson }}</li>{% endfor %}</ul>
+  {% endif %}
   {% endif %}
   {% if llm_summary and llm_summary.text %}
   <h2>AI 辅助研判 / AI-assisted Analysis</h2>
   <pre class="playbook">{{ llm_summary.text }}</pre>
+  {% endif %}
+  {% if review_result and review_result.summary_zh %}
+  <h2>审核 Agent / Independent Review</h2>
+  <p class="muted">
+    Verdict: {{ review_result.verdict or "needs_review" }} ·
+    Confidence: {{ review_result.confidence or 0 }}
+  </p>
+  <pre class="playbook">{{ review_result.summary_zh }}</pre>
+  {% if review_result.flags %}
+  <ul>{% for flag in review_result.flags %}<li>{{ flag }}</li>{% endfor %}</ul>
+  {% endif %}
   {% endif %}
   {% if benchmark_context %}
   <h2>靶场基准召回率 / Lab Benchmark Recall</h2>
@@ -222,6 +241,7 @@ def render_report(
     trace: list[dict[str, Any]],
     output_dir: str,
     llm_summary: dict[str, Any] | None = None,
+    review_result: dict[str, Any] | None = None,
     blocked_targets: list[str] | None = None,
     risk_groups: list[dict[str, Any]] | None = None,
     memory_context: dict[str, Any] | None = None,
@@ -270,6 +290,7 @@ def render_report(
         workflow_png=workflow["png"],
         mermaid=mmd,
         llm_summary=llm_summary or {},
+        review_result=review_result or {},
         blocked_targets=blocked_targets or [],
         risk_groups=group_rows,
         memory_context=memory_context or {},
@@ -298,6 +319,7 @@ def render_report(
         "workflow": workflow,
         "mermaid": mmd,
         "llm_summary": llm_summary or {},
+        "review_result": review_result or {},
         "blocked_targets": blocked_targets or [],
         "risk_groups": group_rows,
         "memory_context": memory_context or {},

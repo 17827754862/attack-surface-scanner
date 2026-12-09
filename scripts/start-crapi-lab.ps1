@@ -1,9 +1,12 @@
 param(
-    [string]$ProjectRoot = "E:\传智杯\测试靶场\crAPI",
-    [string]$ScannerRoot = "D:\桌面\传智杯\attack-surface-scanner"
+    [string]$ProjectRoot = $env:CRAPI_PROJECT_ROOT,
+    [string]$ScannerRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $ProjectRoot) {
+    throw "Set CRAPI_PROJECT_ROOT to the crAPI source directory."
+}
 $composeRoot = Join-Path $ProjectRoot "deploy\docker"
 $workshopRoot = Join-Path $ProjectRoot "services\workshop"
 

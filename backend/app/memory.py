@@ -25,30 +25,97 @@ def load_memory_context(db: Session, target: str) -> dict[str, Any]:
         .limit(10)
         .all()
     )
-    if not rows:
-        return {
-            "asset_key": key,
-            "scan_count": 0,
-            "previous": None,
-            "new_risk_types": [],
-            "persistent_risk_types": [],
-            "resolved_risk_types": [],
-        }
-    latest = rows[0]
-    return {
-        "asset_key": key,
-        "scan_count": len(rows),
-        "previous": {
+    latest = rows[0] if rows else None
+    task_rows = (
+        db.query(Task)
+        .filter(
+            Task.target == target,
+            Task.status.in_(("completed", "partial", "failed", "cancelled")),
+        )
+        .order_by(Task.created_at.desc())
+        .limit(8)
+        .all()
+    )
+    recent_runs: list[dict[str, Any]] = []
+    tool_stats: dict[str, dict[str, int]] = {}
+    learned_lessons: list[str] = []
+    for task in task_rows:
+        report = task.report_json or {}
+        trace = list(report.get("execution_trace") or [])
+        decisions = list(report.get("scan_decisions") or [])
+        completed = sorted(
+            {
+                str(item.get("node_name"))
+                for item in trace
+                if str(item.get("status")) in {"done", "completed"}
+                and item.get("node_name")
+            }
+        )
+        failed = sorted(
+            {
+                str(item.get("node_name"))
+                for item in trace
+                if str(item.get("status")) == "failed" and item.get("node_name")
+            }
+        )
+        for node in completed:
+            entry = tool_stats.setdefault(node, {"success": 0, "failed": 0})
+            entry["success"] += 1
+        for node in failed:
+            entry = tool_stats.setdefault(node, {"success": 0, "failed": 0})
+            entry["failed"] += 1
+        recent_runs.append(
+            {
+                "task_id": task.id,
+                "status": task.status,
+                "created_at": task.created_at.isoformat() if task.created_at else "",
+                "routing_strategy": task.routing_strategy or "hybrid_react",
+                "tool_profile": task.tool_profile,
+                "completed_tools": completed[:12],
+                "failed_tools": failed[:12],
+                "decision_count": len(decisions),
+                "finding_count": len(task.findings or []),
+            }
+        )
+        for lesson in (task.memory_context or {}).get("lessons", [])[-4:]:
+            text = str(lesson or "").strip()
+            if text and text not in learned_lessons:
+                learned_lessons.append(text)
+    for node, counts in sorted(tool_stats.items()):
+        if counts["success"] >= 2 and counts["failed"] == 0:
+            learned_lessons.append(f"{node} 在该资产上连续成功，可优先保留。")
+        elif counts["failed"] >= 2 and counts["success"] == 0:
+            learned_lessons.append(f"{node} 在该资产上连续失败，下次应降低优先级并检查前置条件。")
+    previous = None
+    if latest is not None:
+        previous = {
             "task_id": latest.task_id,
             "scan_at": latest.created_at.isoformat(),
             "finding_count": latest.finding_count,
             "risk_group_count": latest.risk_group_count,
             "risk_types": latest.risk_types or [],
             "severity_counts": latest.severity_counts or {},
-        },
+        }
+        for risk in (latest.risk_types or [])[:6]:
+            learned_lessons.append(f"{risk} 是最近一次仍存在的风险，应优先复核。")
+    learned_lessons = list(dict.fromkeys(learned_lessons))[:8]
+    return {
+        "asset_key": key,
+        "scan_count": len(rows),
+        "previous": previous,
         "new_risk_types": [],
-        "persistent_risk_types": latest.risk_types or [],
+        "persistent_risk_types": latest.risk_types if latest else [],
         "resolved_risk_types": [],
+        "recent_runs": recent_runs[:5],
+        "tool_stats": tool_stats,
+        "lessons": learned_lessons,
+        "context_digest": {
+            "scan_count": len(rows),
+            "recent_strategies": [
+                item["routing_strategy"] for item in recent_runs[:3]
+            ],
+            "lessons": learned_lessons,
+        },
     }
 
 
@@ -56,11 +123,41 @@ def complete_memory_context(
     context: dict[str, Any],
     findings: list[dict[str, Any]],
     groups: list[dict[str, Any]],
+    execution_trace: list[dict[str, Any]] | None = None,
+    scan_decisions: list[dict[str, Any]] | None = None,
+    routing_strategy: str = "hybrid_react",
 ) -> dict[str, Any]:
     previous = context.get("previous") or {}
     previous_types = set(previous.get("risk_types") or [])
     current_types = set(risk_type_summary(groups))
-    return {
+    lessons = list(context.get("lessons") or [])
+    current_nodes = {
+        "success": sorted(
+            {
+                str(item.get("node_name"))
+                for item in (execution_trace or [])
+                if str(item.get("status")) in {"done", "completed"}
+                and item.get("node_name")
+            }
+        ),
+        "failed": sorted(
+            {
+                str(item.get("node_name"))
+                for item in (execution_trace or [])
+                if str(item.get("status")) == "failed" and item.get("node_name")
+            }
+        ),
+    }
+    for node in current_nodes["failed"][:4]:
+        lessons.append(f"本次 {node} 执行失败，下次应先检查条件或前置结果。")
+    for node in current_nodes["success"][:4]:
+        lessons.append(f"本次 {node} 成功执行，可作为后续同类资产的候选路径。")
+    for risk in sorted(current_types - previous_types)[:4]:
+        lessons.append(f"新增风险 {risk}，下次应提高对应验证工具的优先级。")
+    for risk in sorted(previous_types - current_types)[:4]:
+        lessons.append(f"风险 {risk} 本次未再出现，可降低重复验证优先级。")
+    lessons = list(dict.fromkeys(item for item in lessons if item))[:8]
+    result = {
         **context,
         "current_finding_count": len(findings),
         "current_risk_group_count": len(groups),
@@ -68,6 +165,34 @@ def complete_memory_context(
         "new_risk_types": sorted(current_types - previous_types),
         "persistent_risk_types": sorted(current_types & previous_types),
         "resolved_risk_types": sorted(previous_types - current_types),
+        "routing_strategy": routing_strategy,
+        "current_tool_outcomes": current_nodes,
+        "decision_count": len(scan_decisions or []),
+        "lessons": lessons,
+    }
+    result["context_digest"] = {
+        "scan_count": context.get("scan_count", 0),
+        "previous": previous,
+        "new_risk_types": result["new_risk_types"],
+        "persistent_risk_types": result["persistent_risk_types"],
+        "resolved_risk_types": result["resolved_risk_types"],
+        "tool_outcomes": current_nodes,
+        "lessons": lessons,
+    }
+    return result
+
+
+def compact_memory_context(context: dict[str, Any]) -> dict[str, Any]:
+    digest = context.get("context_digest")
+    if isinstance(digest, dict):
+        return digest
+    return {
+        "scan_count": context.get("scan_count", 0),
+        "previous": context.get("previous"),
+        "new_risk_types": (context.get("new_risk_types") or [])[:8],
+        "persistent_risk_types": (context.get("persistent_risk_types") or [])[:8],
+        "resolved_risk_types": (context.get("resolved_risk_types") or [])[:8],
+        "lessons": (context.get("lessons") or [])[:8],
     }
 
 

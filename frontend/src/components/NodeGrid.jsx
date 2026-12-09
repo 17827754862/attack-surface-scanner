@@ -21,6 +21,7 @@ export const NODES = [
   ["host_vuln_scan", "openvas"],
   ["merge_and_score", "dedup"],
   ["llm_summarize", "optional llm"],
+  ["reviewer", "review agent"],
   ["report", "jinja2 + mermaidx"],
 ];
 

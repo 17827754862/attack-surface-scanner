@@ -1,7 +1,7 @@
 # 本地产品验收报告
 
 验收日期：2026-10-29  
-项目目录：`D:\桌面\传智杯\attack-surface-scanner`  
+项目目录：`attack-surface-scanner`  
 平台：Windows 11 + Docker Desktop，Linux AMD64 容器
 
 ## 1. 部署结果
@@ -209,7 +209,7 @@ offline-bundle/SHA256SUMS
 ## 9. 复现入口
 
 ```powershell
-cd D:\桌面\传智杯\attack-surface-scanner
+cd attack-surface-scanner
 .\start.bat
 ```
 

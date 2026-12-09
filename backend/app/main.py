@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .api import (
     ai,
+    assistant,
     audit,
     auth,
     auth_profiles,
@@ -58,6 +59,7 @@ app.include_router(auth_profiles.router)
 app.include_router(health.router)
 app.include_router(audit.router)
 app.include_router(ai.router)
+app.include_router(assistant.router)
 app.include_router(history.router)
 app.include_router(tasks.router)
 app.include_router(events.router)

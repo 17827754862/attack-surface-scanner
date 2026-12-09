@@ -34,6 +34,13 @@ const TOOL_PROFILES = [
   { value: "nuclei", label: "模板扫描", note: "仅运行 Nuclei" },
 ];
 
+const ROUTING_STRATEGIES = [
+  { value: "hybrid_react", label: "混合 ReAct", note: "逐步观察结果后选择工具" },
+  { value: "plan_execute", label: "先规划后执行", note: "首轮生成完整扫描计划" },
+  { value: "multi_agent", label: "多 Agent", note: "执行后增加独立审核 Agent" },
+  { value: "fixed", label: "固定流程", note: "按稳定顺序执行，适合对照实验" },
+];
+
 export default function Submit() {
   const [target, setTarget] = useState("");
   const [authRef, setAuthRef] = useState("none");
@@ -42,6 +49,7 @@ export default function Submit() {
   const [validationLevel, setValidationLevel] = useState("safe");
   const [oastEnabled, setOastEnabled] = useState(false);
   const [toolProfile, setToolProfile] = useState("full_agent");
+  const [routingStrategy, setRoutingStrategy] = useState("hybrid_react");
   const [customAuthType, setCustomAuthType] = useState("auto");
   const [loginUrl, setLoginUrl] = useState("");
   const [loginUsername, setLoginUsername] = useState("");
@@ -71,6 +79,10 @@ export default function Submit() {
   const selectedProfile = useMemo(
     () => TOOL_PROFILES.find((item) => item.value === toolProfile) || TOOL_PROFILES[0],
     [toolProfile],
+  );
+  const selectedRouting = useMemo(
+    () => ROUTING_STRATEGIES.find((item) => item.value === routingStrategy) || ROUTING_STRATEGIES[0],
+    [routingStrategy],
   );
   const aiRouting = Boolean(
     aiConfig?.enabled && aiConfig?.base_url && aiConfig?.model,
@@ -109,6 +121,7 @@ export default function Submit() {
           max_rps: Number(maxRps),
           mode,
           tool_profile: toolProfile,
+          routing_strategy: routingStrategy,
           validation_level: validationLevel,
           oast_enabled: oastEnabled,
           authorization_confirmed: authorizationConfirmed,
@@ -349,6 +362,24 @@ export default function Submit() {
                   </button>
                 ))}
               </div>
+              <div className="mt-4">
+                <div className="mb-2 text-[11px] font-semibold text-[#9ab4d3]">
+                  Agent 编排架构 / Routing strategy
+                </div>
+                <div className="option-grid">
+                  {ROUTING_STRATEGIES.map((item) => (
+                    <button
+                      type="button"
+                      key={item.value}
+                      className={`option-tile${routingStrategy === item.value ? " active" : ""}`}
+                      onClick={() => setRoutingStrategy(item.value)}
+                    >
+                      <strong>{item.label}</strong>
+                      <span>{item.note}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </section>
 
             <section className="form-section">
@@ -512,8 +543,14 @@ export default function Submit() {
                   <div className="summary-row">
                     <span className="summary-label">扫描编排</span>
                     <span className={`summary-value ${aiRouting ? "text-[#7db3ff]" : ""}`}>
-                      {aiRouting ? "AI 动态选择" : "固定安全流程"}
+                      {selectedRouting.value === "fixed" || !aiRouting
+                        ? "固定安全流程"
+                        : "AI 动态选择"}
                     </span>
+                  </div>
+                  <div className="summary-row">
+                    <span className="summary-label">Agent 架构</span>
+                    <span className="summary-value">{selectedRouting.label}</span>
                   </div>
                   <div className="summary-row">
                     <span className="summary-label">请求速率</span>

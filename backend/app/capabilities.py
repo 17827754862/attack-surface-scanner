@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from .tool_registry import TOOL_SPECS
+
 
 CLI_TOOLS: dict[str, list[str]] = {
     "subfinder": ["subfinder", "-version"],
@@ -282,7 +284,7 @@ def capabilities_path() -> Path:
 
 
 def write_capabilities() -> dict[str, dict[str, Any]]:
-    output = probe_capabilities()
+    output = _with_agent_descriptions(probe_capabilities())
     path = capabilities_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -295,7 +297,27 @@ def read_capabilities() -> dict[str, dict[str, Any]]:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(payload, dict):
-                return payload
+                return _with_agent_descriptions(payload)
         except json.JSONDecodeError:
             pass
-    return probe_capabilities()
+    return _with_agent_descriptions(probe_capabilities())
+
+
+def _with_agent_descriptions(
+    capabilities: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    output = {name: dict(value) for name, value in capabilities.items()}
+    for node, spec in TOOL_SPECS.items():
+        adapters = str(spec.get("adapter") or "").split("+")
+        for adapter in adapters:
+            capability = output.get(adapter)
+            if capability is None:
+                continue
+            nodes = list(capability.get("agent_nodes") or [])
+            if node not in nodes:
+                nodes.append(node)
+            capability["agent_nodes"] = nodes
+            descriptions = dict(capability.get("agent_descriptions") or {})
+            descriptions[node] = spec.get("purpose_zh") or ""
+            capability["agent_descriptions"] = descriptions
+    return output

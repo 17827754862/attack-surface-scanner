@@ -8,12 +8,18 @@ param(
         "crapi/mailhog:latest"
     ),
     [string]$Mirror = "docker.1panel.live",
-    [string]$Regctl = "E:\传智杯\测试靶场\tools\regctl.exe",
-    [string]$WorkRoot = "E:\传智杯\测试靶场\images\docker-load",
+    [string]$Regctl = $env:REGCTL_PATH,
+    [string]$WorkRoot = $env:CRAPI_IMAGE_WORK_ROOT,
     [int]$Concurrency = 6
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $Regctl) {
+    $Regctl = (Get-Command regctl.exe -ErrorAction Stop).Source
+}
+if (-not $WorkRoot) {
+    $WorkRoot = Join-Path $env:TEMP "crapi-docker-load"
+}
 
 function Download-Blob {
     param(

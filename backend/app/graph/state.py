@@ -74,10 +74,14 @@ class PentestState(TypedDict, total=False):
     completed_scan_nodes: list[str]
     scan_decisions: Annotated[list[dict[str, Any]], operator.add]
     routing_mode: str
+    routing_strategy: str
+    routing_plan: list[str]
+    routing_plan_reason: str
     routing_reason: str
     routing_confidence: int
     routing_error: str
     llm_summary: dict[str, Any]
+    review_result: dict[str, Any]
     risk_groups: list[dict[str, Any]]
     benchmark_context: dict[str, Any]
     memory_context: dict[str, Any]

@@ -196,6 +196,7 @@ def build_graph(
         "host_vuln_scan": nodes.node_host_vuln_scan,
         "merge_and_score": nodes.node_merge_and_score,
         "llm_summarize": nodes.node_llm_summarize,
+        "reviewer": nodes.node_reviewer,
         "report": nodes.node_report,
     }
     for name, fn in node_functions.items():
@@ -230,6 +231,7 @@ def build_graph(
     for scan_node in nodes.SCAN_NODES:
         graph.add_edge(scan_node, "router")
     graph.add_edge("merge_and_score", "llm_summarize")
-    graph.add_edge("llm_summarize", "report")
+    graph.add_edge("llm_summarize", "reviewer")
+    graph.add_edge("reviewer", "report")
     graph.add_edge("report", END)
     return graph.compile(checkpointer=checkpointer)

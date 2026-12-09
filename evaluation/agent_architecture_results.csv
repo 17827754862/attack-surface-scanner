@@ -1,0 +1,5 @@
+strategy,run,status,routing_mode,findings,risk_groups,recall,precision,false_positive_rate,coverage,elapsed_seconds,decision_count,plan_length,review_verdict,task_id
+fixed,1,completed,fixed,15,12,0.6667,0.8,0.2,0.6667,80.53,2,0,,afd5d6d9-9462-4452-80f8-8b17fd392c60
+hybrid_react,1,completed,ai,15,12,0.6667,0.8,0.2,0.6667,60.45,2,0,,2ef27d8a-1ab7-4f0c-b931-c6e9ed3a5688
+plan_execute,1,completed,plan,15,12,0.6667,0.8,0.2,0.6667,85.53,2,1,,4cdd43af-1167-4515-baa3-99f2a0d72605
+multi_agent,1,completed,ai,15,12,0.6667,0.8,0.2,0.6667,65.45,2,0,needs_review,1f2d5756-8c79-4889-bec6-73b8e3624b8b

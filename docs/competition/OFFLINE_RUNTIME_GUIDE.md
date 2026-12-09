@@ -2,9 +2,9 @@
 
 ## 文件关系
 
-- `attack-surface-scanner-上传版.zip`：源码、文档、Dockerfile 和配置模板，用于上传 GitHub。
+- `传智杯-攻击面扫描系统-完整源代码.zip`：源码、文档、Dockerfile 和配置模板。
 - `offline-bundle/images.tar`：已经构建好的 Docker 镜像，用于无外网环境直接加载。
-- `attack-surface-scanner-离线运行资源.7z`：把源码包、离线镜像包和本说明放在一起发送给同学。
+- `传智杯-攻击面扫描系统-完整离线运行包.7z`：把完整源码、离线镜像和本说明放在一起提交。
 
 ## 离线镜像里有什么
 
@@ -45,9 +45,9 @@ ZAP 是单独容器。若生成离线包时启用 OpenVAS，则会额外包含
 ## 同学本地运行步骤
 
 1. 安装 Docker Desktop，确认 Docker Compose v2 可用。
-2. 解压 `attack-surface-scanner-上传版.zip`。
-3. 把 `offline-bundle` 文件夹放到解压后的项目根目录，确保路径是 `attack-surface-scanner/offline-bundle`。
-4. 打开 PowerShell，进入项目根目录。
+2. 解压 `传智杯-攻击面扫描系统-完整离线运行包.7z`。
+3. 打开 PowerShell，进入解压后的 `attack-surface-scanner` 目录。
+4. 确认 `offline-bundle` 位于项目根目录。
 5. 执行：
 
 ```powershell
@@ -71,11 +71,11 @@ http://127.0.0.1:3000
 - 确认 `offline-bundle/openvas.tar` 已随包提供并成功加载；
 - 通过 `docker-compose.full.yml` 启动 `full` profile；
 - 首次启动仍需确认 feed 状态；
-- 不要把 OpenVAS 镜像塞进 GitHub 仓库。
+- 不要把 OpenVAS 镜像放进完整源代码包；它只属于离线运行包。
 
 `load_offline_bundle.ps1` 会自动加载同目录下的 `openvas.tar`。如果目标机不需要
 主机漏洞扫描，可以删除该文件以节省 3 GiB 以上空间。
 
 ## 工具没有丢失
 
-GitHub 源码包中的工具安装逻辑位于 `backend/worker/Dockerfile`。Worker 构建时会从固定版本地址下载工具、校验 SHA-256 并安装到 `/opt/bin`。离线镜像包则已经把这些二进制固化在 Worker 镜像中。
+完整源代码包中的工具安装逻辑位于 `backend/worker/Dockerfile`。Worker 构建时会从固定版本地址下载工具、校验 SHA-256 并安装到 `/opt/bin`。离线镜像包则已经把这些二进制固化在 Worker 镜像中。

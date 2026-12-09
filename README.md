@@ -31,8 +31,12 @@ AUTHORIZATION_FILE=auth.local.yaml
 
 ## 比赛提交材料
 
-- 技术报告（29 页）：[PDF](docs/competition/攻击面侦察与漏洞定位系统-技术报告.pdf) / [Word](docs/competition/攻击面侦察与漏洞定位系统-技术报告.docx)
+- 技术文档（18 页，传智杯提交版）：[PDF](docs/competition/传智杯-攻击面扫描系统-技术文档.pdf) / [Word](docs/competition/传智杯-攻击面扫描系统-技术文档.docx)
+- 技术报告（29 页，实现细节完整版）：[PDF](docs/competition/攻击面侦察与漏洞定位系统-技术报告.pdf) / [Word](docs/competition/攻击面侦察与漏洞定位系统-技术报告.docx)
+- 技术报告 · 国赛强化版（33 页，含 Agent 助手、工具注册与经验记忆）：[PDF 预览](docs/competition/攻击面侦察与漏洞定位系统-技术报告-国赛强化版-预览.pdf) / [Word](docs/competition/攻击面侦察与漏洞定位系统-技术报告-国赛强化版.docx)
+- 演示视频：见仓库 Releases 页附件
 - 离线运行资源说明：[OFFLINE_RUNTIME_GUIDE.md](docs/competition/OFFLINE_RUNTIME_GUIDE.md)
+- 项目提交说明：[提交说明.md](提交说明.md)
 - 完整项目说明书：[docs/project-manual](docs/project-manual)
 
 ## 团队信息
@@ -40,8 +44,13 @@ AUTHORIZATION_FILE=auth.local.yaml
 | 项目 | 信息 |
 |---|---|
 | 团队名称 | 我才是奶龙 |
-| 评审专用账号 | 账号：admin； 密码：admin|
+| 学校 / 学院 | 广州商学院 |
+| 团队成员 | 邱志强、孙致彬、林莞霞 |
+| 指导教师 | 汤毅豪 |
+| 参赛组别 | B组 |
+| 评审专用账号 | `admin / admin`（仅本地演示） |
 
+提交包不包含 `.env`、API Key、真实授权材料或数据库运行数据。
 
 ## 技术架构
 
@@ -61,7 +70,7 @@ flowchart LR
   OUT --> API
 ```
 
-控制面和执行面分离。API 只负责 JWT、任务校验、入库和事件查询；Worker 执行 LangGraph 与扫描器。AI 只能在已通过授权和候选条件过滤的工具中选择下一个节点，模型不可用时回退固定安全顺序。
+控制面和执行面分离。API 只负责 JWT、任务校验、入库和事件查询；Worker 执行 LangGraph 与扫描器。AI 只能在已通过授权和候选条件过滤的工具中选择下一个节点，模型不可用时回退固定安全顺序。当前支持固定流程、混合 ReAct、先规划后执行和多 Agent 审核四种策略，默认仍为兼容原行为的混合 ReAct。
 
 ## 快速启动
 
@@ -70,7 +79,7 @@ flowchart LR
 Windows：
 
 ```powershell
-cd D:\桌面\传智杯\attack-surface-scanner
+cd attack-surface-scanner
 .\start.bat
 ```
 
@@ -78,7 +87,7 @@ cd D:\桌面\传智杯\attack-surface-scanner
 需要 OpenVAS 时，直接双击同目录下的：
 
 ```text
-D:\桌面\传智杯\attack-surface-scanner\start-full.bat
+.\start-full.bat
 ```
 
 也可以把 `.env` 中的 `OPENVAS_ENABLED` 设为 `true`，之后普通 `start.bat`
@@ -240,12 +249,27 @@ Worker 仅包含用于调用远程 GMP 的轻量 `gvm-cli`。
 
 未选中的分支会显示为 skipped，且不会调用相应外部工具。
 
+任务 API 还支持 `routing_strategy`：
+
+| 策略 | 行为 |
+|---|---|
+| `hybrid_react` | 默认。固定侦察后，根据已有证据逐步选择下一个扫描工具 |
+| `plan_execute` | AI 首轮生成完整后续计划，再按计划执行 |
+| `fixed` | 完全按确定性顺序执行，用于无智能编排基线 |
+| `multi_agent` | 在混合 ReAct 基础上增加独立审核 Agent，复核结论与证据一致性 |
+
 ## AI 动态扫描编排
 
 - 未配置模型：`auth_gate -> 发现节点 -> router -> 固定顺序扫描 -> merge/report`。
 - 已配置模型：每次扫描器结束后回到 `router`，AI 读取前一个扫描器结果、已有 Finding、端点和剩余候选工具，再选择下一节点或结束。
 - 候选集合仍由确定性条件生成，例如只有发现 OpenAPI 才会出现 `api_fuzz`，只有 6443 才会出现 `k8s_audit`。
-- 任务页按照真实执行顺序显示已经进入数据流的工具，不再预先铺开全部 19 张节点卡片。
+- 工具说明集中维护在 `backend/app/tool_registry.py`，包括用途、适用场景、成本、风险和输入。
+- 扫描记忆会沉淀工具成功/失败、风险新增/消失和经验建议，并压缩后用于下一轮编排。
+- `multi_agent` 策略增加独立审核 Agent，只生成复核意见，不删除原始 Finding。
+- 任务页按照真实执行顺序显示已经进入数据流的工具，不再预先铺开全部 20 张节点卡片。
+- `POST /api/assistant/chat` 提供只读 AI 助手，可查询资产风险、任务结论、架构和工具用途。
+
+完整升级说明见 `docs/national-upgrade.md`。
 
 ## 启用 OpenVAS
 
@@ -358,7 +382,7 @@ docker compose --profile test run --rm tests
 python scripts/acceptance.py
 ```
 
-当前自动化测试基线为 `66 passed`。AI 配置、密钥保护、历史资产 API、风险组去重、
+当前自动化测试基线为 `91 passed`。AI 配置、密钥保护、历史资产 API、风险组去重、
 双语报告和 AI 失败降级均有独立测试；真实 DeepSeek 调用不在默认离线测试链路中。
 
 复现 3×3 消融实验：
@@ -369,7 +393,15 @@ python evaluation/run_ablation.py --repetitions 3 --task-timeout 2400
 
 实测结果和指标口径见 `docs/evaluation.md`。
 
-如果本机已安装 Python 测试依赖，也可以：
+比较四种 Agent 编排架构：
+
+```powershell
+python evaluation/run_agent_architecture.py --repetitions 1 --task-timeout 2400
+```
+
+该实验要求本地 DVWA、后端、Worker 和可用 AI 配置已启动；未实际运行时不要把脚本存在等同于已有实验结论。
+
+如果目标电脑已安装 Python 测试依赖，也可以：
 
 ```powershell
 python -m pip install -r backend/requirements-dev.txt
@@ -422,5 +454,5 @@ tests/                   门禁、模型和解析器测试
 - 扫描结果包含目标响应时，应按组织的数据治理要求保存和清理。
 - 当前版本未实现公网 HTTPS、租户级 RBAC、分布式限流和 ARM64 验证，边界详见
   `SECURITY_BOUNDARIES.md`。
-- 本机没有可用 DeepSeek Key，因此已完成 API 配置、加密、错误降级和 mock 调用测试，
-  但没有声称完成真实 DeepSeek 生成质量验收。
+- 默认交付包不包含真实 DeepSeek Key，因此已完成 API 配置、加密、错误降级和
+  mock 调用测试，但没有声称完成真实 DeepSeek 生成质量验收。

@@ -12,6 +12,7 @@ import {
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { clearToken } from "../api";
+import AssistantDock from "./AssistantDock";
 
 
 const PRIMARY_NAV = [
@@ -133,6 +134,7 @@ export default function AppShell({ children }) {
         </div>
       </aside>
       <div className="app-main">{children}</div>
+      <AssistantDock />
     </div>
   );
 }

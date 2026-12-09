@@ -1,10 +1,13 @@
 param(
     [string]$ContainerName = "metasploitable3-qemu",
     [string]$Image = "metasploitable3-qemu:ubuntu1404",
-    [string]$VmRoot = "E:\传智杯\测试靶场\Metasploitable3"
+    [string]$VmRoot = $env:METASPLOITABLE3_VM_ROOT
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $VmRoot) {
+    throw "Set METASPLOITABLE3_VM_ROOT to the Metasploitable 3 VM directory."
+}
 $network = "scanner-targets"
 
 if (-not (docker network inspect $network 2>$null)) {

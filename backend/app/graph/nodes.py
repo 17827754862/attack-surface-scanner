@@ -9,8 +9,13 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-import fcntl
 import httpx
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - exercised on Windows
+    fcntl = None
+    import msvcrt
 
 from ..adapters import (
     ActiveValidationAdapter,
@@ -31,7 +36,12 @@ from ..adapters import (
 )
 from ..adapters.base import AdapterCancelled
 from ..ai_config import load_ai_config
-from ..ai_service import analyze_risk_groups, choose_next_scan_node
+from ..ai_service import (
+    analyze_risk_groups,
+    choose_next_scan_node,
+    plan_scan_nodes,
+    review_risk_analysis,
+)
 from ..auth_session import authenticate, get_auth_profile
 from ..config import settings
 from ..db import SessionLocal
@@ -49,7 +59,8 @@ from ..playbooks import playbook_for
 from ..redaction import redact, redact_text
 from ..report import render_report
 from ..risk_groups import build_risk_groups
-from ..memory import complete_memory_context
+from ..memory import compact_memory_context, complete_memory_context
+from ..tool_registry import describe_tools
 from ..schemas.finding import Finding
 from ..schemas.task import TaskCreate
 from .state import PentestState
@@ -74,6 +85,7 @@ NODE_NAMES = [
     "host_vuln_scan",
     "merge_and_score",
     "llm_summarize",
+    "reviewer",
     "report",
 ]
 
@@ -99,12 +111,24 @@ TOOL_PROFILE_ROUTES = {
 @contextmanager
 def _exclusive_file_lock(path: str):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a+", encoding="utf-8") as lock_file:
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+    with open(path, "a+b") as lock_file:
+        if fcntl is None:
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"\0")
+                lock_file.flush()
+            lock_file.seek(0)
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            if fcntl is None:
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 NODE_TOOL = {
@@ -126,6 +150,7 @@ NODE_TOOL = {
     "host_vuln_scan": "openvas",
     "merge_and_score": "dedup",
     "llm_summarize": "optional-llm",
+    "reviewer": "review-agent",
     "report": "jinja2+mermaidx",
 }
 
@@ -647,6 +672,7 @@ def _routing_context(
         "target": state.get("target"),
         "mode": state.get("mode"),
         "tool_profile": state.get("tool_profile"),
+        "routing_strategy": state.get("routing_strategy") or "hybrid_react",
         "validation_level": state.get("validation_level"),
         "live_endpoints": len(state.get("live_endpoints") or []),
         "open_ports": [
@@ -667,6 +693,9 @@ def _routing_context(
         "remaining_candidates": remaining,
         "findings": compact_findings,
         "errors": list(state.get("errors") or [])[-10:],
+        "memory_experience": compact_memory_context(
+            state.get("memory_context") or {}
+        ),
     }
 
 
@@ -744,35 +773,68 @@ def node_router(state: PentestState) -> dict[str, Any]:
             }
         )
 
-    routing_mode = str(state.get("routing_mode") or "auto")
-    routing_error = str(state.get("routing_error") or "")
+    strategy = str(state.get("routing_strategy") or "hybrid_react")
+    previous_mode = str(state.get("routing_mode") or "")
+    routing_mode = (
+        previous_mode
+        if previous_mode in {"ai", "plan"}
+        else "fixed"
+    )
+    routing_error = ""
     routing_source = "fixed"
-    routing_reason = ""
-    routing_confidence = 0
+    routing_reason = str(state.get("routing_reason") or "")
+    routing_confidence = int(state.get("routing_confidence") or 0)
+    routing_plan = list(state.get("routing_plan") or [])
+    routing_plan_reason = str(state.get("routing_plan_reason") or "")
+    routing_usage: dict[str, Any] = {}
     chosen = ""
     decision: dict[str, Any] | None = None
 
-    if remaining and routing_mode != "fixed":
+    if remaining and strategy != "fixed":
         db = None
         try:
             db = SessionLocal()
             config = load_ai_config(db)
             if config.enabled and config.base_url and config.model:
-                decision = choose_next_scan_node(
-                    candidates=remaining,
-                    context=_routing_context(state, remaining),
-                    config=config,
+                candidates = describe_tools(
+                    remaining,
+                    state.get("capabilities") or {},
                 )
-                routing_source = "ai"
-                chosen = str(decision["next_node"])
-                routing_reason = str(decision.get("reason") or "")
-                routing_confidence = int(decision.get("confidence") or 0)
-                routing_mode = "ai"
+                context = _routing_context(state, remaining)
+                if strategy == "plan_execute":
+                    if not routing_plan:
+                        plan = plan_scan_nodes(
+                            candidates=candidates,
+                            context=context,
+                            config=config,
+                        )
+                        routing_plan = list(plan["plan"])
+                        routing_plan_reason = str(plan.get("reason") or "")
+                        routing_reason = routing_plan_reason
+                        routing_confidence = int(plan.get("confidence") or 0)
+                        routing_usage = dict(plan.get("usage") or {})
+                    planned = next(
+                        (node for node in routing_plan if node in remaining),
+                        "",
+                    )
+                    chosen = planned or "finish"
+                    routing_source = "plan"
+                    routing_mode = "plan"
+                else:
+                    decision = choose_next_scan_node(
+                        candidates=candidates,
+                        context=context,
+                        config=config,
+                    )
+                    routing_source = "ai"
+                    chosen = str(decision["next_node"])
+                    routing_reason = str(decision.get("reason") or "")
+                    routing_confidence = int(decision.get("confidence") or 0)
+                    routing_usage = dict(decision.get("usage") or {})
+                    routing_mode = "ai"
             else:
-                routing_mode = "fixed"
                 routing_error = "ai_not_configured"
         except Exception as exc:
-            routing_mode = "fixed"
             routing_error = redact_text(str(exc))
         finally:
             if db is not None:
@@ -782,6 +844,7 @@ def node_router(state: PentestState) -> dict[str, Any]:
         chosen = remaining[0]
         routing_source = "fixed"
         routing_reason = "AI 未启用或不可用，按固定安全顺序继续。"
+        routing_mode = "fixed"
         if not routing_error:
             routing_error = "ai_not_configured"
 
@@ -803,21 +866,30 @@ def node_router(state: PentestState) -> dict[str, Any]:
         summary = f"AI 完成编排：{routing_reason or '现有证据已足够'}"
     elif chosen:
         next_node = chosen
+        source_label = {
+            "ai": "AI/ReAct",
+            "plan": "计划执行",
+            "fixed": "固定流程",
+        }.get(routing_source, routing_source)
         summary = (
-            f"{'AI' if routing_source == 'ai' else '固定'} -> {chosen}"
+            f"{source_label} -> {chosen}"
             + (f"：{routing_reason}" if routing_reason else "")
         )
     else:
         next_node = "merge_and_score"
         summary = "没有需要继续执行的扫描节点"
+        if routing_mode in {"ai", "plan"}:
+            routing_source = routing_mode
 
     decision_record = {
         "step": len(state.get("scan_decisions") or []) + 1,
         "node": chosen or "finish",
         "tool": NODE_TOOL.get(chosen, ""),
         "source": routing_source,
+        "strategy": strategy,
         "reason": routing_reason or routing_error,
         "confidence": routing_confidence,
+        "usage": routing_usage,
     }
     router_update = _update(state, "router", "done", summary)
     node_status.update(router_update["node_status"])
@@ -831,6 +903,9 @@ def node_router(state: PentestState) -> dict[str, Any]:
         "completed_scan_nodes": completed,
         "scan_decisions": [decision_record],
         "routing_mode": routing_mode,
+        "routing_strategy": strategy,
+        "routing_plan": routing_plan,
+        "routing_plan_reason": routing_plan_reason,
         "routing_reason": routing_reason or routing_error,
         "routing_confidence": routing_confidence,
         "routing_error": routing_error,
@@ -1165,6 +1240,11 @@ def node_merge_and_score(state: PentestState) -> dict[str, Any]:
         state.get("memory_context") or {},
         finding_dicts,
         groups,
+        execution_trace=state.get("execution_trace") or [],
+        scan_decisions=state.get("scan_decisions") or [],
+        routing_strategy=(
+            state.get("routing_strategy") or "hybrid_react"
+        ),
     )
     return {
         **_update(
@@ -1243,6 +1323,50 @@ def node_llm_summarize(state: PentestState) -> dict[str, Any]:
             db.close()
 
 
+def node_reviewer(state: PentestState) -> dict[str, Any]:
+    if state.get("cancelled") or cancel_requested():
+        return _skipped_reason(state, "reviewer", "cancelled")
+    strategy = str(state.get("routing_strategy") or "hybrid_react")
+    if strategy != "multi_agent":
+        return _skipped_reason(state, "reviewer", "reviewer_requires_multi_agent")
+    if not (state.get("llm_summary") or {}).get("text"):
+        return _skipped_reason(state, "reviewer", "no_llm_analysis")
+    db = None
+    try:
+        db = SessionLocal()
+        config = load_ai_config(db)
+        if not config.enabled or not config.base_url or not config.model:
+            return _skipped_reason(state, "reviewer", "reviewer_not_configured")
+        review = review_risk_analysis(
+            groups=state.get("risk_groups") or [],
+            summary=state.get("llm_summary") or {},
+            memory=state.get("memory_context") or {},
+            config=config,
+        )
+        return {
+            **_update(
+                state,
+                "reviewer",
+                "done",
+                f"review verdict: {review.get('verdict') or 'needs_review'}",
+            ),
+            "review_result": {
+                "enabled": True,
+                "model": config.model,
+                **review,
+            },
+        }
+    except Exception as exc:
+        return _skipped_reason(
+            state,
+            "reviewer",
+            f"review_degraded: {redact_text(str(exc))}",
+        )
+    finally:
+        if db is not None:
+            db.close()
+
+
 def node_report(state: PentestState) -> dict[str, Any]:
     findings = [Finding.model_validate(item) for item in state.get("findings", [])]
     if state.get("cancelled") or state.get("status") == "cancelled":
@@ -1276,6 +1400,7 @@ def node_report(state: PentestState) -> dict[str, Any]:
         trace=report_trace,
         output_dir=settings.output_dir,
         llm_summary=state.get("llm_summary") or {},
+        review_result=state.get("review_result") or {},
         blocked_targets=state.get("blocked_targets") or [],
         risk_groups=state.get("risk_groups") or [],
         memory_context=state.get("memory_context") or {},
@@ -1285,6 +1410,9 @@ def node_report(state: PentestState) -> dict[str, Any]:
         },
         routing_context={
             "mode": state.get("routing_mode") or "auto",
+            "strategy": state.get("routing_strategy") or "hybrid_react",
+            "plan": state.get("routing_plan") or [],
+            "plan_reason": state.get("routing_plan_reason") or "",
             "reason": state.get("routing_reason") or "",
             "confidence": int(state.get("routing_confidence") or 0),
             "completed_scan_nodes": state.get("completed_scan_nodes") or [],

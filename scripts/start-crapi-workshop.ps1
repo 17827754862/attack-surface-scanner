@@ -1,8 +1,11 @@
 param(
-    [string]$SourceRoot = "E:\传智杯\测试靶场\crAPI\services\workshop"
+    [string]$SourceRoot = $env:CRAPI_WORKSHOP_ROOT
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $SourceRoot) {
+    throw "Set CRAPI_WORKSHOP_ROOT to the crAPI workshop service directory."
+}
 $existing = Get-CimInstance Win32_Process |
     Where-Object {
         $_.Name -match "^python" -and

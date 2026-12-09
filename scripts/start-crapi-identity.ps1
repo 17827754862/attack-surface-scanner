@@ -1,9 +1,15 @@
 param(
-    [string]$SourceRoot = "E:\传智杯\测试靶场\crAPI\services\identity",
-    [string]$Java = "D:\ctf-tools\jdk\jdk-21.0.12+8\bin\java.exe"
+    [string]$SourceRoot = $env:CRAPI_IDENTITY_ROOT,
+    [string]$Java = $env:CRAPI_JAVA
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $SourceRoot) {
+    throw "Set CRAPI_IDENTITY_ROOT to the crAPI identity service directory."
+}
+if (-not $Java) {
+    $Java = (Get-Command java.exe -ErrorAction Stop).Source
+}
 $existing = Get-CimInstance Win32_Process |
     Where-Object {
         $_.Name -match "^java" -and

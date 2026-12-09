@@ -17,6 +17,7 @@ export const nodeLabels = {
   host_vuln_scan: "主机漏洞扫描",
   merge_and_score: "归一化与评分",
   llm_summarize: "AI 解读",
+  reviewer: "审核 Agent",
   report: "报告生成",
 };
 

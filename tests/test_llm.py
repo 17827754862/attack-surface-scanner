@@ -242,7 +242,10 @@ def test_ai_router_only_accepts_candidate_nodes(
         model="deepseek-chat",
     )
     decision = choose_next_scan_node(
-        candidates=["web_scan", "nuclei_scan"],
+        candidates=[
+            {"node": "web_scan", "adapter": "zap", "purpose_zh": "Web scan"},
+            {"node": "nuclei_scan", "adapter": "nuclei", "purpose_zh": "Template scan"},
+        ],
         context={"previous_scan": "web_scan", "findings": []},
         config=config,
     )

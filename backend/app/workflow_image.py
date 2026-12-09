@@ -31,6 +31,7 @@ NODE_META = {
     "host_vuln_scan": ("主机漏洞", "Host vulnerabilities", "openvas"),
     "merge_and_score": ("归一化评分", "Merge & score", "dedup"),
     "llm_summarize": ("AI 研判", "AI analysis", "optional llm"),
+    "reviewer": ("审核 Agent", "Independent review", "review agent"),
     "report": ("报告生成", "Report", "jinja2 + mermaidx"),
 }
 

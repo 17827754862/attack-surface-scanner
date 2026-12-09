@@ -41,6 +41,14 @@ def _base_state() -> dict:
     }
 
 
+def test_exclusive_file_lock_creates_and_unlocks_file(tmp_path) -> None:
+    lock_path = tmp_path / "locks" / "graph.lock"
+    with nodes._exclusive_file_lock(str(lock_path)):
+        assert lock_path.exists()
+    if nodes.fcntl is None:
+        assert lock_path.read_bytes() == b"\0"
+
+
 def _fake_node(name: str):
     def fake(state):
         update = {

@@ -38,6 +38,10 @@ class Task(Base):
         String(40),
         default="full_agent",
     )
+    routing_strategy: Mapped[str] = mapped_column(
+        String(40),
+        default="hybrid_react",
+    )
     validation_level: Mapped[str] = mapped_column(String(20), default="safe")
     oast_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
@@ -48,6 +52,7 @@ class Task(Base):
     resume_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     celery_task_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     llm_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review_result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     risk_groups: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     memory_context: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     report_html: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -128,10 +133,12 @@ def migrate_schema() -> None:
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS celery_task_id VARCHAR(80)",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS llm_summary TEXT",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS tool_profile VARCHAR(40) DEFAULT 'full_agent'",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS routing_strategy VARCHAR(40) DEFAULT 'hybrid_react'",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS validation_level VARCHAR(20) DEFAULT 'safe'",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS oast_enabled BOOLEAN DEFAULT FALSE",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS risk_groups JSON DEFAULT '[]'::json",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memory_context JSON DEFAULT '{}'::json",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS review_result JSON DEFAULT '{}'::json",
     ]
     with engine.begin() as connection:
         for statement in statements:

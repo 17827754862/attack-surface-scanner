@@ -144,6 +144,8 @@ export default function TaskDetail() {
   const routingMode = task?.routing_mode || "auto";
   const routingLabel = routingMode === "ai"
     ? "AI 动态编排"
+    : routingMode === "plan"
+      ? "计划执行"
     : routingMode === "fixed"
       ? "固定安全流程"
       : "智能检测中";
@@ -360,7 +362,7 @@ export default function TaskDetail() {
                       <div className="summary-row">
                         <span className="summary-label">编排方式</span>
                         <span className="summary-value">
-                          {routingLabel}
+                          {task.routing_strategy || "hybrid_react"} · {routingLabel}
                         </span>
                       </div>
                       <div className="summary-row">
@@ -429,6 +431,29 @@ export default function TaskDetail() {
                   <BrainCircuit size={17} className="text-[#0a59f7]" />
                 </div>
                 <div className="whitespace-pre-wrap p-5 text-[10px] leading-7 text-[#8299b8]">{aiText}</div>
+              </section>
+            )}
+
+            {task.review_result?.summary_zh && (
+              <section className="panel mt-4 border-[#1d3c68]">
+                <div className="panel-header !bg-[#071426]">
+                  <div>
+                    <h2 className="panel-title !text-[#9ebff4]">审核 Agent</h2>
+                    <p className="panel-kicker">
+                      verdict: {task.review_result.verdict || "needs_review"} ·
+                      confidence: {task.review_result.confidence || 0}
+                    </p>
+                  </div>
+                  <BrainCircuit size={17} className="text-[#0a59f7]" />
+                </div>
+                <div className="whitespace-pre-wrap p-5 text-[10px] leading-7 text-[#8299b8]">
+                  {task.review_result.summary_zh}
+                </div>
+                {task.review_result.flags?.length > 0 && (
+                  <div className="border-t border-[#17263b] px-5 py-3 text-[10px] text-[#d8a35d]">
+                    {task.review_result.flags.join(" · ")}
+                  </div>
+                )}
               </section>
             )}
           </>
