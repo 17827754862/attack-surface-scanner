@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GRAPH_NODE_COUNT } from "../constants";
 import {
   Activity,
   ArrowRight,
@@ -62,7 +63,7 @@ export default function Login() {
         <div className="login-signal">
           <div className="signal-cell">
             <span>Execution graph</span>
-            <strong>19 nodes</strong>
+            <strong>{GRAPH_NODE_COUNT} nodes</strong>
           </div>
           <div className="signal-cell">
             <span>Scan engines</span>

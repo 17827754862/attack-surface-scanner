@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { clearToken } from "../api";
 import AssistantDock from "./AssistantDock";
+import { GRAPH_NODE_COUNT } from "../constants";
 
 
 const PRIMARY_NAV = [
@@ -118,7 +119,7 @@ export default function AppShell({ children }) {
             </div>
             <div className="mt-2 flex items-center gap-2 text-[9px] text-[#71717a]">
               <TerminalSquare size={12} />
-              Multi-engine · 19 nodes
+              Multi-engine · {GRAPH_NODE_COUNT} nodes
             </div>
           </div>
           <div className="operator-card">
