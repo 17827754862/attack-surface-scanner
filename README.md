@@ -33,7 +33,7 @@ AUTHORIZATION_FILE=auth.local.yaml
 
 - 技术文档（18 页，传智杯提交版）：[PDF](docs/competition/传智杯-攻击面扫描系统-技术文档.pdf) / [Word](docs/competition/传智杯-攻击面扫描系统-技术文档.docx)
 - 技术报告（30 页，实现细节完整版）：[PDF](docs/competition/攻击面侦察与漏洞定位系统-技术报告.pdf) / [Word](docs/competition/攻击面侦察与漏洞定位系统-技术报告.docx)
-- 技术报告 · 国赛强化版（33 页，含 Agent 助手、工具注册与经验记忆）：[PDF 预览](docs/competition/攻击面侦察与漏洞定位系统-技术报告-国赛强化版-预览.pdf) / [Word](docs/competition/攻击面侦察与漏洞定位系统-技术报告-国赛强化版.docx)
+- 技术报告 · 国赛强化版（30 页，含 Agent 助手、工具注册与经验记忆）：[PDF 预览](docs/competition/攻击面侦察与漏洞定位系统-技术报告-国赛强化版-预览.pdf) / [Word](docs/competition/攻击面侦察与漏洞定位系统-技术报告-国赛强化版.docx)
 - 演示视频：[v1.0.0 Release 附件](https://github.com/17827754862/attack-surface-scanner/releases/download/v1.0.0/attack-surface-scanner-demo.mp4)（90MB，也可从 [Releases 页](https://github.com/17827754862/attack-surface-scanner/releases) 查看）
 - 离线运行资源说明：[OFFLINE_RUNTIME_GUIDE.md](docs/competition/OFFLINE_RUNTIME_GUIDE.md)
 - 项目提交说明：[提交说明.md](提交说明.md)
