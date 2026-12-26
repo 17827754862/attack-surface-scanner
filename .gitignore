@@ -1,0 +1,17 @@
+.env
+samples/auth.local.yaml
+.project-documentation/
+offline-bundle/
+packages/
+data/
+reports/
+output/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vite/
+node_modules/
+dist/
+*.log
+docs/competition/qa/
+docs/project-manual/render-qa*/
